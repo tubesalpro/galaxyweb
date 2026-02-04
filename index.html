@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>apa ya ini?</title>
+    <title>buat alisaa!</title>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
@@ -66,6 +66,26 @@
             z-index: 2;
         }
 
+        /* Mobile responsiveness */
+        @media (max-width: 768px) {
+            #container {
+                top: 10px;
+                left: 10px;
+                width: 200px;
+                height: 150px;
+            }
+
+            #video {
+                width: 200px !important;
+                height: 150px !important;
+            }
+
+            #canvas {
+                width: 200px !important;
+                height: 150px !important;
+            }
+        }
+
         #video {
             position: absolute;
             transform: scaleX(-1);
@@ -118,6 +138,18 @@
             font-size: 24px;
             z-index: 10;
             text-align: center;
+            padding: 0 20px;
+            max-width: 90%;
+        }
+
+        @media (max-width: 768px) {
+            #loading {
+                font-size: 18px;
+            }
+            
+            #loading > div:last-child {
+                font-size: 12px !important;
+            }
         }
 
         .heart {
@@ -138,8 +170,8 @@
     <div id="galaxy-bg"></div>
     
     <div id="loading">
-        <div>✨ sabarr yaa masih loadingg ✨</div>
-        <div style="font-size: 14px; margin-top: 10px;">tolong idupin cameranyaa yaaa...</div>
+        <div>✨ sabar yaaa kakkk masi loadingg ✨</div>
+        <div style="font-size: 14px; margin-top: 10px;">tolong idupin kameranyaa, ngga aneh2 kokk ini buat gesture detection</div>
     </div>
 
     <div id="container">
@@ -149,9 +181,10 @@
     </div>
 
     <script>
-        // Create galaxy background with stars
+        // Create galaxy background with stars (optimized count)
         const galaxyBg = document.getElementById('galaxy-bg');
-        for (let i = 0; i < 200; i++) {
+        const starCount = window.innerWidth < 768 ? 100 : 150; // Less stars on mobile
+        for (let i = 0; i < starCount; i++) {
             const star = document.createElement('div');
             star.className = 'star';
             const size = Math.random() * 3;
@@ -252,17 +285,32 @@
             tempCanvas.width = messageCanvas.width;
             tempCanvas.height = messageCanvas.height;
             
-            tempCtx.font = 'bold 80px Arial';
+            // Responsive font size based on screen width
+            const fontSize = window.innerWidth < 768 ? 40 : 80;
+            tempCtx.font = `bold ${fontSize}px Arial`;
             tempCtx.fillStyle = 'white';
             tempCtx.textAlign = 'center';
             tempCtx.textBaseline = 'middle';
-            tempCtx.fillText(text, centerX, centerY);
+            
+            // Split text by \n untuk multi-baris
+            const lines = text.split('\n');
+            const lineHeight = window.innerWidth < 768 ? 50 : 90; // Jarak antar baris responsif
+            const totalHeight = (lines.length - 1) * lineHeight;
+            const startY = centerY - totalHeight / 2;
+            
+            // Gambar setiap baris
+            lines.forEach((line, index) => {
+                const yPos = startY + (index * lineHeight);
+                tempCtx.fillText(line, centerX, yPos);
+            });
             
             const imageData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
             const pixels = imageData.data;
             
-            for (let y = 0; y < tempCanvas.height; y += 4) {
-                for (let x = 0; x < tempCanvas.width; x += 4) {
+            // Optimized sampling - skip more pixels for better performance
+            const step = window.innerWidth < 768 ? 6 : 5; // Larger step on mobile
+            for (let y = 0; y < tempCanvas.height; y += step) {
+                for (let x = 0; x < tempCanvas.width; x += step) {
                     const index = (y * tempCanvas.width + x) * 4;
                     if (pixels[index + 3] > 128) {
                         positions.push({ x, y });
@@ -273,18 +321,21 @@
             return positions;
         }
 
-        function createHeartShape(centerX, centerY) {
+        function getHeartPoints(centerX, centerY) {
             const positions = [];
-            const scale = 3;
+            // Responsive scale - smaller on mobile
+            const scale = window.innerWidth < 768 ? 1.5 : 3;
             
+            // Heart outline
             for (let t = 0; t < 2 * Math.PI; t += 0.1) {
                 const x = centerX + scale * 16 * Math.pow(Math.sin(t), 3);
                 const y = centerY - scale * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
                 positions.push({ x, y });
             }
             
-            // Fill heart
-            for (let i = 0; i < 150; i++) {
+            // Fill heart - fewer points on mobile
+            const fillCount = window.innerWidth < 768 ? 75 : 150;
+            for (let i = 0; i < fillCount; i++) {
                 const angle = Math.random() * 2 * Math.PI;
                 const radius = Math.random() * 40 * scale;
                 const t = angle;
@@ -296,6 +347,12 @@
                     positions.push({ x, y });
                 }
             }
+            
+            return positions;
+        }
+
+        function createHeartShape(centerX, centerY) {
+            const positions = getHeartPoints(centerX, centerY);
             
             // Reuse existing stars or create new ones
             if (stars.length > 0) {
@@ -344,15 +401,15 @@
 
         faceDetection.onResults(onFaceResults);
 
-        // Hand Detection
+        // Hand Detection with optimized settings
         const hands = new Hands({
             locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
         });
 
         hands.setOptions({
-            maxNumHands: 2,
-            modelComplexity: 1,
-            minDetectionConfidence: 0.5,
+            maxNumHands: 1, // Reduced from 2 to 1 for better performance
+            modelComplexity: 0, // Reduced from 1 to 0 for faster processing
+            minDetectionConfidence: 0.6, // Slightly increased for more stable detection
             minTrackingConfidence: 0.5
         });
 
@@ -400,6 +457,7 @@
             // Get all finger tips and their base points
             const thumbTip = landmarks[4];
             const thumbIP = landmarks[3];
+            const thumbMCP = landmarks[2];
             const indexTip = landmarks[8];
             const indexPIP = landmarks[6];
             const indexMCP = landmarks[5];
@@ -420,8 +478,8 @@
             const ringUp = ringTip.y < ringPIP.y - 0.05;
             const pinkyUp = pinkyTip.y < pinkyPIP.y - 0.05;
             
-            // Thumb is special - check horizontal distance
-            const thumbUp = Math.abs(thumbTip.x - thumbIP.x) > 0.05;
+            // Thumb check - vertical distance for thumbs up
+            const thumbUp = thumbTip.y < thumbIP.y - 0.05;
             
             // Count extended fingers
             let extendedCount = 0;
@@ -433,6 +491,12 @@
             
             console.log('Extended fingers:', extendedCount, {indexUp, middleUp, ringUp, pinkyUp, thumbUp});
             
+            // Thumbs up: only thumb up, all others down
+            if (thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp) {
+                console.log('THUMBS UP detected!');
+                return 'thumbs_up';
+            }
+            
             // Peace sign: only index and middle up
             if (indexUp && middleUp && !ringUp && !pinkyUp) {
                 console.log('PEACE detected!');
@@ -440,7 +504,7 @@
             }
             
             // Five fingers: all fingers extended
-            if (extendedCount >= 4) { // At least 4 fingers up (sometimes thumb detection is tricky)
+            if (extendedCount >= 4) {
                 console.log('FIVE detected!');
                 return 'five';
             }
@@ -454,23 +518,115 @@
             return '';
         }
 
+        
+
         function updateMessage() {
             const centerX = messageCanvas.width / 2;
             const centerY = messageCanvas.height / 2;
             
             let newMessage = '';
             
-            if (handGesture === 'peace') {
+            if (handGesture === 'thumbs_up') {
+                newMessage = 'thumbs_up';
+                const targetX = fingerPosition ? fingerPosition.x : centerX;
+                // Batas Y responsif - lebih rendah untuk mobile agar tidak kepotong
+                const minY = window.innerWidth < 768 ? 100 : 150;
+                let targetY = fingerPosition ? fingerPosition.y : centerY;
+                if (targetY < minY) targetY = minY;
+                
+                if (currentMessage !== 'thumbs_up') {
+                    // Clear old stars first
+                    stars = [];
+                    window.initialTextCenter = null;
+                    window.initialHeartCenter = null;
+                    
+                    createStarText('semangatt alisaaa\nkamu pasti bisaa kok!', targetX, targetY);
+                    currentMessage = 'thumbs_up';
+                    // Save initial center position
+                    window.initialTextCenter = { x: targetX, y: targetY };
+                } else if (fingerPosition && window.initialTextCenter) {
+                    // Calculate offset from initial position
+                    const offsetX = targetX - window.initialTextCenter.x;
+                    const offsetY = targetY - window.initialTextCenter.y;
+                    
+                    // Update each star by applying the offset to its original target
+                    stars.forEach(star => {
+                        // Get original target and add offset
+                        if (!star.originalTarget) {
+                            star.originalTarget = { x: star.targetX, y: star.targetY };
+                        }
+                        star.setTarget(
+                            star.originalTarget.x + offsetX,
+                            star.originalTarget.y + offsetY
+                        );
+                    });
+                }
+            } else if (handGesture === 'peace') {
                 newMessage = 'peace';
+                const targetX = fingerPosition ? fingerPosition.x : centerX;
+                // Batas Y responsif - lebih rendah untuk mobile agar tidak kepotong
+                const minY = window.innerWidth < 768 ? 100 : 150;
+                let targetY = fingerPosition ? fingerPosition.y : centerY;
+                if (targetY < minY) targetY = minY;
+                
                 if (currentMessage !== 'peace') {
-                    createStarText('I LOVE YOU', centerX, centerY);
+                    // Clear old stars first
+                    stars = [];
+                    window.initialTextCenter = null;
+                    window.initialHeartCenter = null;
+                    
+                    createStarText('you are more capable\nthan you think!!', targetX, targetY);
                     currentMessage = 'peace';
+                    // Save initial center position
+                    window.initialTextCenter = { x: targetX, y: targetY };
+                } else if (fingerPosition && window.initialTextCenter) {
+                    // Calculate offset from initial position
+                    const offsetX = targetX - window.initialTextCenter.x;
+                    const offsetY = targetY - window.initialTextCenter.y;
+                    
+                    // Update each star by applying the offset to its original target
+                    stars.forEach(star => {
+                        // Get original target and add offset
+                        if (!star.originalTarget) {
+                            star.originalTarget = { x: star.targetX, y: star.targetY };
+                        }
+                        star.setTarget(
+                            star.originalTarget.x + offsetX,
+                            star.originalTarget.y + offsetY
+                        );
+                    });
                 }
             } else if (handGesture === 'five') {
                 newMessage = 'five';
+                const targetX = fingerPosition ? fingerPosition.x : centerX;
+                const targetY = fingerPosition ? fingerPosition.y : centerY;
+                
                 if (currentMessage !== 'five') {
-                    createHeartShape(centerX, centerY);
+                    // Clear old stars first
+                    stars = [];
+                    window.initialTextCenter = null;
+                    window.initialHeartCenter = null;
+                    
+                    createHeartShape(targetX, targetY);
                     currentMessage = 'five';
+                    // Save initial center position
+                    window.initialHeartCenter = { x: targetX, y: targetY };
+                } else if (fingerPosition && window.initialHeartCenter) {
+                    // Calculate offset from initial position
+                    const offsetX = targetX - window.initialHeartCenter.x;
+                    const offsetY = targetY - window.initialHeartCenter.y;
+                    
+                    // Update each star by applying the offset to its original target
+                    stars.forEach(star => {
+                        // Get original target and add offset
+                        if (!star.originalTarget) {
+                            star.originalTarget = { x: star.targetX, y: star.targetY };
+                        }
+                        star.setTarget(
+                            star.originalTarget.x + offsetX,
+                            star.originalTarget.y + offsetY
+                        );
+                    });
                 }
             } else if (handGesture === 'pointing' && fingerPosition) {
                 // Follow finger when pointing
@@ -492,7 +648,7 @@
             } else if (faceDetected) {
                 newMessage = 'face';
                 if (currentMessage !== 'face') {
-                    createStarText('hiii gorgeous❤️', centerX, centerY);
+                    createStarText('ALOO ALISAA :p', centerX, centerY);
                     currentMessage = 'face';
                 }
             } else {
@@ -545,14 +701,15 @@
             requestAnimationFrame(animate);
         }
 
-        // Setup camera
+        // Setup camera with optimized settings
         async function setupCamera() {
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({
                     video: { 
-                        width: 1280, 
-                        height: 720,
-                        facingMode: 'user'
+                        width: { ideal: 640 }, // Reduced from 1280 for better performance
+                        height: { ideal: 480 }, // Reduced from 720 for better performance
+                        facingMode: 'user',
+                        frameRate: { ideal: 30, max: 30 } // Cap framerate
                     }
                 });
                 
@@ -560,17 +717,26 @@
                 
                 video.onloadedmetadata = () => {
                     video.play();
-                    canvas.width = 320;
-                    canvas.height = 240;
+                    // Responsive canvas size
+                    const isMobile = window.innerWidth < 768;
+                    canvas.width = isMobile ? 200 : 320;
+                    canvas.height = isMobile ? 150 : 240;
                     messageCanvas.width = window.innerWidth;
                     messageCanvas.height = window.innerHeight;
                     
                     loading.style.display = 'none';
                     
-                    // Start detection
+                    // Start detection with throttling for better performance
+                    let lastFrameTime = 0;
+                    const frameDelay = 1000 / 30; // 30 FPS max
+                    
                     async function detectFrame() {
-                        await faceDetection.send({image: video});
-                        await hands.send({image: video});
+                        const now = Date.now();
+                        if (now - lastFrameTime >= frameDelay) {
+                            await faceDetection.send({image: video});
+                            await hands.send({image: video});
+                            lastFrameTime = now;
+                        }
                         requestAnimationFrame(detectFrame);
                     }
                     
@@ -578,12 +744,22 @@
                     animate();
                 };
             } catch (error) {
-                loading.innerHTML = '<div>ih kameranya ndabisaa</div><div style="font-size: 14px; margin-top: 10px;">tolongg kasih izin ke kameranyaa yaa cantik</div>';
+                loading.innerHTML = '<div>❌ tidak dapat mengakses kamera</div><div style="font-size: 14px; margin-top: 10px;">tolong idupin kakk</div>';
                 console.error('Camera error:', error);
             }
         }
 
         setupCamera();
+
+        // Handle window resize for responsive canvas
+        window.addEventListener('resize', () => {
+            messageCanvas.width = window.innerWidth;
+            messageCanvas.height = window.innerHeight;
+            
+            const isMobile = window.innerWidth < 768;
+            canvas.width = isMobile ? 200 : 320;
+            canvas.height = isMobile ? 150 : 240;
+        });
     </script>
 </body>
 </html>
