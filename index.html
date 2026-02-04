@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>apa ya ini?</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            font-family: 'Arial', sans-serif;
+        }
+
+        #galaxy-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(ellipse at center, #1b2735 0%, #090a0f 100%);
+            z-index: 1;
+        }
+
+        .star {
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            animation: twinkle 2s infinite alternate, float-star 20s infinite ease-in-out;
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+
+        @keyframes float-star {
+            0%, 100% { 
+                transform: translate(0, 0); 
+            }
+            25% { 
+                transform: translate(20px, -20px); 
+            }
+            50% { 
+                transform: translate(-15px, 15px); 
+            }
+            75% { 
+                transform: translate(15px, 20px); 
+            }
+        }
+
+        #container {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            width: 320px;
+            height: 240px;
+            z-index: 2;
+        }
+
+        #video {
+            position: absolute;
+            transform: scaleX(-1);
+            opacity: 0.8;
+            border-radius: 15px;
+            width: 320px;
+            height: 240px;
+            object-fit: cover;
+        }
+
+        #canvas {
+            position: absolute;
+            transform: scaleX(-1);
+            z-index: 3;
+            pointer-events: none;
+            width: 320px;
+            height: 240px;
+        }
+
+        #message-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 4;
+            pointer-events: none;
+        }
+
+        .star-text {
+            position: absolute;
+            color: white;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+            animation: float 3s ease-in-out infinite;
+            z-index: 5;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-20px); }
+        }
+
+        #loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            z-index: 10;
+            text-align: center;
+        }
+
+        .heart {
+            position: absolute;
+            color: #ff69b4;
+            font-size: 30px;
+            animation: heartbeat 1.5s ease-in-out infinite;
+        }
+
+        @keyframes heartbeat {
+            0%, 100% { transform: scale(1); }
+            25% { transform: scale(1.2); }
+            50% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <div id="galaxy-bg"></div>
+    
+    <div id="loading">
+        <div>✨ sabarr yaa masih loadingg ✨</div>
+        <div style="font-size: 14px; margin-top: 10px;">tolong idupin cameranyaa yaaa...</div>
+    </div>
+
+    <div id="container">
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas"></canvas>
+        <canvas id="message-canvas"></canvas>
+    </div>
+
+    <script>
+        // Create galaxy background with stars
+        const galaxyBg = document.getElementById('galaxy-bg');
+        for (let i = 0; i < 200; i++) {
+            const star = document.createElement('div');
+            star.className = 'star';
+            const size = Math.random() * 3;
+            star.style.width = size + 'px';
+            star.style.height = size + 'px';
+            star.style.left = Math.random() * 100 + '%';
+            star.style.top = Math.random() * 100 + '%';
+            star.style.animationDelay = Math.random() * 2 + 's';
+            star.style.animationDuration = `${Math.random() * 2 + 2}s, ${Math.random() * 15 + 15}s`;
+            galaxyBg.appendChild(star);
+        }
+
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const messageCanvas = document.getElementById('message-canvas');
+        const ctx = canvas.getContext('2d');
+        const msgCtx = messageCanvas.getContext('2d');
+        const loading = document.getElementById('loading');
+
+        let currentMessage = '';
+        let stars = [];
+
+        class Star {
+            constructor(x, y, targetX, targetY) {
+                this.x = x;
+                this.y = y;
+                this.targetX = targetX;
+                this.targetY = targetY;
+                this.size = Math.random() * 2 + 1;
+                this.speed = 0.15 + Math.random() * 0.1; // Faster speed
+                this.opacity = Math.random() * 0.5 + 0.5;
+            }
+
+            update() {
+                const dx = this.targetX - this.x;
+                const dy = this.targetY - this.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                // Faster movement with smoother easing
+                const easeFactor = Math.min(distance / 50, 1); // Reduced from 100 to 50 for faster approach
+                this.x += dx * this.speed * (0.5 + easeFactor * 0.5); // Minimum 50% speed even when close
+                this.y += dy * this.speed * (0.5 + easeFactor * 0.5);
+            }
+
+            draw(context) {
+                context.fillStyle = `rgba(255, 255, 255, ${this.opacity})`;
+                context.beginPath();
+                context.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                context.fill();
+                
+                // Add glow effect
+                context.shadowBlur = 10;
+                context.shadowColor = 'white';
+            }
+            
+            setTarget(newX, newY) {
+                this.targetX = newX;
+                this.targetY = newY;
+            }
+        }
+
+        function createStarText(text, centerX, centerY) {
+            const positions = getTextPositions(text, centerX, centerY);
+            
+            // If we already have stars, just update their targets
+            if (stars.length > 0) {
+                // Match existing stars to new positions
+                positions.forEach((pos, i) => {
+                    if (i < stars.length) {
+                        stars[i].setTarget(pos.x, pos.y);
+                    } else {
+                        // Add new stars if we need more
+                        const startX = Math.random() * messageCanvas.width;
+                        const startY = Math.random() * messageCanvas.height;
+                        stars.push(new Star(startX, startY, pos.x, pos.y));
+                    }
+                });
+                
+                // Remove extra stars if we have too many
+                if (stars.length > positions.length) {
+                    stars = stars.slice(0, positions.length);
+                }
+            } else {
+                // Create new stars from scratch
+                stars = [];
+                positions.forEach(pos => {
+                    const startX = Math.random() * messageCanvas.width;
+                    const startY = Math.random() * messageCanvas.height;
+                    stars.push(new Star(startX, startY, pos.x, pos.y));
+                });
+            }
+        }
+
+        function getTextPositions(text, centerX, centerY) {
+            const positions = [];
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCanvas.width = messageCanvas.width;
+            tempCanvas.height = messageCanvas.height;
+            
+            tempCtx.font = 'bold 80px Arial';
+            tempCtx.fillStyle = 'white';
+            tempCtx.textAlign = 'center';
+            tempCtx.textBaseline = 'middle';
+            tempCtx.fillText(text, centerX, centerY);
+            
+            const imageData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+            const pixels = imageData.data;
+            
+            for (let y = 0; y < tempCanvas.height; y += 4) {
+                for (let x = 0; x < tempCanvas.width; x += 4) {
+                    const index = (y * tempCanvas.width + x) * 4;
+                    if (pixels[index + 3] > 128) {
+                        positions.push({ x, y });
+                    }
+                }
+            }
+            
+            return positions;
+        }
+
+        function createHeartShape(centerX, centerY) {
+            const positions = [];
+            const scale = 3;
+            
+            for (let t = 0; t < 2 * Math.PI; t += 0.1) {
+                const x = centerX + scale * 16 * Math.pow(Math.sin(t), 3);
+                const y = centerY - scale * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+                positions.push({ x, y });
+            }
+            
+            // Fill heart
+            for (let i = 0; i < 150; i++) {
+                const angle = Math.random() * 2 * Math.PI;
+                const radius = Math.random() * 40 * scale;
+                const t = angle;
+                const maxR = scale * 16 * Math.pow(Math.sin(t), 3);
+                
+                if (radius < Math.abs(maxR)) {
+                    const x = centerX + radius * Math.cos(angle);
+                    const y = centerY + radius * Math.sin(angle);
+                    positions.push({ x, y });
+                }
+            }
+            
+            // Reuse existing stars or create new ones
+            if (stars.length > 0) {
+                positions.forEach((pos, i) => {
+                    if (i < stars.length) {
+                        stars[i].setTarget(pos.x, pos.y);
+                    } else {
+                        const startX = Math.random() * messageCanvas.width;
+                        const startY = Math.random() * messageCanvas.height;
+                        stars.push(new Star(startX, startY, pos.x, pos.y));
+                    }
+                });
+                
+                if (stars.length > positions.length) {
+                    stars = stars.slice(0, positions.length);
+                }
+            } else {
+                stars = [];
+                positions.forEach(pos => {
+                    const startX = Math.random() * messageCanvas.width;
+                    const startY = Math.random() * messageCanvas.height;
+                    stars.push(new Star(startX, startY, pos.x, pos.y));
+                });
+            }
+        }
+
+        function drawStars() {
+            msgCtx.clearRect(0, 0, messageCanvas.width, messageCanvas.height);
+            msgCtx.shadowBlur = 0;
+            
+            stars.forEach(star => {
+                star.update();
+                star.draw(msgCtx);
+            });
+        }
+
+        // Face Detection
+        const faceDetection = new FaceDetection({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`
+        });
+
+        faceDetection.setOptions({
+            model: 'short',
+            minDetectionConfidence: 0.5
+        });
+
+        faceDetection.onResults(onFaceResults);
+
+        // Hand Detection
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(onHandResults);
+
+        let faceDetected = false;
+        let handGesture = '';
+        let fingerPosition = null;
+
+        function onFaceResults(results) {
+            faceDetected = results.detections && results.detections.length > 0;
+            updateMessage();
+        }
+
+        function onHandResults(results) {
+            ctx.save();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                for (const landmarks of results.multiHandLandmarks) {
+                    // Draw hand landmarks
+                    drawConnectors(ctx, landmarks, HAND_CONNECTIONS, {color: '#00ff00', lineWidth: 2});
+                    drawLandmarks(ctx, landmarks, {color: '#ff0000', lineWidth: 1});
+                    
+                    // Get finger position (index finger tip)
+                    const indexTip = landmarks[8];
+                    fingerPosition = {
+                        x: (1 - indexTip.x) * messageCanvas.width, // Mirror for message canvas
+                        y: indexTip.y * messageCanvas.height
+                    };
+                    
+                    // Detect gestures
+                    handGesture = detectGesture(landmarks);
+                }
+            } else {
+                handGesture = '';
+                fingerPosition = null;
+            }
+            
+            ctx.restore();
+            updateMessage();
+        }
+
+        function detectGesture(landmarks) {
+            // Get all finger tips and their base points
+            const thumbTip = landmarks[4];
+            const thumbIP = landmarks[3];
+            const indexTip = landmarks[8];
+            const indexPIP = landmarks[6];
+            const indexMCP = landmarks[5];
+            const middleTip = landmarks[12];
+            const middlePIP = landmarks[10];
+            const middleMCP = landmarks[9];
+            const ringTip = landmarks[16];
+            const ringPIP = landmarks[14];
+            const ringMCP = landmarks[13];
+            const pinkyTip = landmarks[20];
+            const pinkyPIP = landmarks[18];
+            const pinkyMCP = landmarks[17];
+            const wrist = landmarks[0];
+            
+            // Check if finger is extended (tip is higher/farther than base)
+            const indexUp = indexTip.y < indexPIP.y - 0.05;
+            const middleUp = middleTip.y < middlePIP.y - 0.05;
+            const ringUp = ringTip.y < ringPIP.y - 0.05;
+            const pinkyUp = pinkyTip.y < pinkyPIP.y - 0.05;
+            
+            // Thumb is special - check horizontal distance
+            const thumbUp = Math.abs(thumbTip.x - thumbIP.x) > 0.05;
+            
+            // Count extended fingers
+            let extendedCount = 0;
+            if (thumbUp) extendedCount++;
+            if (indexUp) extendedCount++;
+            if (middleUp) extendedCount++;
+            if (ringUp) extendedCount++;
+            if (pinkyUp) extendedCount++;
+            
+            console.log('Extended fingers:', extendedCount, {indexUp, middleUp, ringUp, pinkyUp, thumbUp});
+            
+            // Peace sign: only index and middle up
+            if (indexUp && middleUp && !ringUp && !pinkyUp) {
+                console.log('PEACE detected!');
+                return 'peace';
+            }
+            
+            // Five fingers: all fingers extended
+            if (extendedCount >= 4) { // At least 4 fingers up (sometimes thumb detection is tricky)
+                console.log('FIVE detected!');
+                return 'five';
+            }
+            
+            // Index finger pointing (only index up)
+            if (indexUp && !middleUp && !ringUp && !pinkyUp) {
+                console.log('POINTING detected!');
+                return 'pointing';
+            }
+            
+            return '';
+        }
+
+        function updateMessage() {
+            const centerX = messageCanvas.width / 2;
+            const centerY = messageCanvas.height / 2;
+            
+            let newMessage = '';
+            
+            if (handGesture === 'peace') {
+                newMessage = 'peace';
+                if (currentMessage !== 'peace') {
+                    createStarText('I LOVE YOU', centerX, centerY);
+                    currentMessage = 'peace';
+                }
+            } else if (handGesture === 'five') {
+                newMessage = 'five';
+                if (currentMessage !== 'five') {
+                    createHeartShape(centerX, centerY);
+                    currentMessage = 'five';
+                }
+            } else if (handGesture === 'pointing' && fingerPosition) {
+                // Follow finger when pointing
+                newMessage = 'finger';
+                if (currentMessage !== 'finger') {
+                    createFollowStars(fingerPosition.x, fingerPosition.y);
+                    currentMessage = 'finger';
+                } else {
+                    // Update target positions to follow finger smoothly
+                    stars.forEach((star, index) => {
+                        const angle = (index / stars.length) * Math.PI * 2 + Date.now() * 0.001;
+                        const radius = 20 + (index % 3) * 15;
+                        star.setTarget(
+                            fingerPosition.x + Math.cos(angle) * radius,
+                            fingerPosition.y + Math.sin(angle) * radius
+                        );
+                    });
+                }
+            } else if (faceDetected) {
+                newMessage = 'face';
+                if (currentMessage !== 'face') {
+                    createStarText('hiii gorgeous❤️', centerX, centerY);
+                    currentMessage = 'face';
+                }
+            } else {
+                if (currentMessage !== '') {
+                    // Smoothly disperse stars instead of instant removal
+                    stars.forEach(star => {
+                        const angle = Math.random() * Math.PI * 2;
+                        const distance = 500 + Math.random() * 500;
+                        star.setTarget(
+                            star.x + Math.cos(angle) * distance,
+                            star.y + Math.sin(angle) * distance
+                        );
+                    });
+                    
+                    // Clear stars after a delay
+                    setTimeout(() => {
+                        if (currentMessage === '') {
+                            stars = [];
+                        }
+                    }, 1000);
+                }
+                newMessage = '';
+                currentMessage = '';
+            }
+        }
+
+        function createFollowStars(x, y) {
+            const targetCount = 50;
+            
+            if (stars.length === 0) {
+                // Create new stars from scratch
+                for (let i = 0; i < targetCount; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const radius = Math.random() * 50;
+                    const targetX = x + Math.cos(angle) * radius;
+                    const targetY = y + Math.sin(angle) * radius;
+                    const startX = Math.random() * messageCanvas.width;
+                    const startY = Math.random() * messageCanvas.height;
+                    stars.push(new Star(startX, startY, targetX, targetY));
+                }
+            } else {
+                // Reuse existing stars, just update positions in updateMessage
+                // This function is only called once, updates happen in updateMessage
+            }
+        }
+
+        // Animation loop
+        function animate() {
+            drawStars();
+            requestAnimationFrame(animate);
+        }
+
+        // Setup camera
+        async function setupCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { 
+                        width: 1280, 
+                        height: 720,
+                        facingMode: 'user'
+                    }
+                });
+                
+                video.srcObject = stream;
+                
+                video.onloadedmetadata = () => {
+                    video.play();
+                    canvas.width = 320;
+                    canvas.height = 240;
+                    messageCanvas.width = window.innerWidth;
+                    messageCanvas.height = window.innerHeight;
+                    
+                    loading.style.display = 'none';
+                    
+                    // Start detection
+                    async function detectFrame() {
+                        await faceDetection.send({image: video});
+                        await hands.send({image: video});
+                        requestAnimationFrame(detectFrame);
+                    }
+                    
+                    detectFrame();
+                    animate();
+                };
+            } catch (error) {
+                loading.innerHTML = '<div>ih kameranya ndabisaa</div><div style="font-size: 14px; margin-top: 10px;">tolongg kasih izin ke kameranyaa yaa cantik</div>';
+                console.error('Camera error:', error);
+            }
+        }
+
+        setupCamera();
+    </script>
+</body>
+</html>
